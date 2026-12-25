@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON DJ CLUB by HANK</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS3DRenderer.js"></script>
+  <style>
+    :root {
+      --neon-pink: #ff2a85;
+      --neon-cyan: #00f0ff;
+      --neon-purple: #9d4edd;
+      --neon-gold: #ffd166;
+      --bg-dark: #04030a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: #fff;
+      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+    }
+
+    #canvas-container, #css3d-container {
+      position: fixed;
+      inset: 0;
+      touch-action: none;
+    }
+    /* CSS3D TV sits BEHIND the transparent WebGL canvas so the 3D Stage/DJ/Dancers are ALWAYS in front */
+    #css3d-container { z-index: 1; pointer-events: none; }
+    #canvas-container { z-index: 2; }
+
+    /* 3D LED TV IFRAME WRAPPER */
+    #tv-3d-root {
+      width: 960px;
+      height: 540px;
+      background: #05050a;
+      border: 10px solid #121220;
+      box-shadow: 0 0 46px rgba(0, 240, 255, 0.7), inset 0 0 24px rgba(255, 42, 133, 0.5);
+      border-radius: 14px;
+      overflow: hidden;
+      position: relative;
+      pointer-events: auto;
+    }
+    #yt-player {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+    }
+    #tv-status-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      padding: 8px 14px;
+      background: linear-gradient(180deg, rgba(0,0,0,0.85), rgba(0,0,0,0));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--neon-cyan);
+      pointer-events: none;
+      z-index: 5;
+    }
+    #tv-error-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 6, 20, 0.94);
+      z-index: 10;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      text-align: center;
+      padding: 28px;
+      color: #ffe8f2;
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    /* LOADING / START SCREEN */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at center, #1b0834 0%, #04030a 74%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      text-align: center;
+      padding: 20px;
+      transition: opacity 0.55s ease, visibility 0.55s ease;
+    }
+    #loading-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .presents-tag {
+      font-size: clamp(1rem, 3vw, 1.35rem);
+      letter-spacing: 0.45em;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 14px var(--neon-cyan);
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .club-title-big {
+      font-size: clamp(2.1rem, 7.5vw, 4.4rem);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      background: linear-gradient(90deg, #ff2a85, #ffd166, #00f0ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 22px rgba(255, 42, 133, 0.45));
+      line-height: 1.08;
+    }
+    #start-party-btn {
+      margin-top: 8px;
+      padding: 16px 46px;
+      font-size: clamp(1.05rem, 3.2vw, 1.35rem);
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #fff;
+      background: linear-gradient(135deg, var(--neon-pink), #7b2cbf, var(--neon-cyan));
+      border: 1.5px solid rgba(255,255,255,0.45);
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 0 28px rgba(255, 42, 133, 0.75), 0 0 56px rgba(0, 240, 255, 0.35);
+      transition: transform 0.16s ease;
+    }
+    #start-party-btn:hover { transform: scale(1.06); }
+    #start-party-btn:active { transform: scale(0.96); }
+    .start-hint {
+      font-size: 0.84rem;
+      color: rgba(255,255,255,0.75);
+      max-width: 420px;
+    }
+
+    /* TOP BAR (AUTO/SLOW PILL REMOVED) */
+    #top-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: linear-gradient(180deg, rgba(4,3,10,0.88) 0%, rgba(4,3,10,0) 100%);
+      pointer-events: none;
+    }
+    #top-bar .brand {
+      font-size: clamp(0.88rem, 2.7vw, 1.2rem);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #fff;
+      text-shadow: 0 0 10px var(--neon-pink), 0 0 22px var(--neon-cyan);
+      pointer-events: auto;
+    }
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    #ui-toggle-btn {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 42, 133, 0.28);
+      border: 1px solid var(--neon-pink);
+      color: #fff;
+      cursor: pointer;
+      letter-spacing: 0.06em;
+      box-shadow: 0 0 12px rgba(255,42,133,0.45);
+    }
+    #ui-toggle-btn:hover { background: rgba(255, 42, 133, 0.5); }
+
+    /* ULTRA-SIMPLE BOTTOM CONTROLS (HIDEABLE FOR FULL PARTY VIBE) */
+    #controls {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 45;
+      width: min(640px, calc(100vw - 16px));
+      background: rgba(8, 6, 18, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 18px;
+      padding: 8px 10px;
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.7), 0 0 20px rgba(157,78,221,0.25);
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+    #controls.hidden-ui {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(24px);
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.09);
+      color: #fff;
+      padding: 8px 13px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--neon-cyan); background: rgba(255,255,255,0.16); }
+    .btn-play {
+      background: linear-gradient(135deg, var(--neon-pink), var(--neon-purple));
+      border-color: rgba(255,255,255,0.45);
+      padding: 8px 22px;
+      box-shadow: 0 0 16px rgba(255,42,133,0.55);
+    }
+    .btn-style {
+      flex: 1 1 78px;
+      padding: 7px 8px;
+      border-radius: 11px;
+      font-size: 0.72rem;
+    }
+    .btn-style.active {
+      border-color: var(--neon-cyan);
+      background: linear-gradient(135deg, rgba(255,42,133,0.5), rgba(0,240,255,0.38));
+      box-shadow: 0 0 16px rgba(0,240,255,0.55);
+    }
+    .btn-tap {
+      border-color: var(--neon-gold);
+      color: var(--neon-gold);
+      background: rgba(255,209,102,0.14);
+      padding: 7px 12px;
+      border-radius: 11px;
+      font-size: 0.72rem;
+    }
+
+    /* FOOTER CREDIT (NO 2026) */
+    #footer {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      z-index: 50;
+      text-align: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      color: rgba(255,255,255,0.9);
+      background: linear-gradient(0deg, rgba(4,3,10,0.94) 0%, rgba(4,3,10,0) 100%);
+      text-shadow: 0 0 8px rgba(255,42,133,0.55);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="css3d-container"></div>
+  <div id="canvas-container"></div>
+
+  <!-- TOP CREDIT + HIDE UI TOGGLE (NO AUTO/SLOW PILL) -->
+  <header id="top-bar">
+    <div class="brand">NEON DJ CLUB by HANK</div>
+    <div class="top-right">
+      <button id="ui-toggle-btn">HIDE UI</button>
+    </div>
+  </header>
+
+  <!-- LOADING SCREEN -->
+  <div id="loading-screen">
+    <div class="presents-tag">HANK PRESENTS</div>
+    <div class="club-title-big">NEON DJ CLUB</div>
+    <button id="start-party-btn">START PARTY</button>
+    <p class="start-hint">Live DJ Console + 2 Vibing Girls • 900+ Crowd • Farther LED TV</p>
+  </div>
+
+  <!-- ULTRA-SIMPLE CONTROLS -->
+  <div id="controls">
+    <div class="row">
+      <button class="btn" id="prev-btn">PREV</button>
+      <button class="btn btn-play" id="play-pause-btn">PLAY</button>
+      <button class="btn" id="next-btn">NEXT</button>
+      <button class="btn" id="mute-btn">VOL</button>
+      <button class="btn" id="tv-toggle-btn">TV ON</button>
+      <button class="btn" id="reset-cam-btn">RESET</button>
+    </div>
+    <div class="row">
+      <button class="btn btn-style active" data-style="auto">AUTO</button>
+      <button class="btn btn-style" data-style="bhangra" data-bpm="132">POWER</button>
+      <button class="btn btn-style" data-style="jump" data-bpm="140">DJ JUMP</button>
+      <button class="btn btn-style" data-style="hiphop" data-bpm="102">HIP-HOP</button>
+      <button class="btn btn-style" data-style="slow" data-bpm="78">SLOW</button>
+      <button class="btn btn-tap" id="tap-beat-btn">TAP BEAT</button>
+    </div>
+  </div>
+
+  <!-- FOOTER CREDIT -->
+  <footer id="footer">Made with ❤️ by HANK</footer>
+
+  <script>
+    // =========================================================================
+    // 1. 3D STAGE LED TV DOM ELEMENT (CSS3DRenderer)
+    // =========================================================================
+    const tvRoot = document.createElement('div');
+    tvRoot.id = 'tv-3d-root';
+    tvRoot.innerHTML = `
+      <div id="tv-status-bar">
+        <span>HANK • 3D STAGE LED TV</span>
+        <span style="color:#ffd166;">LIVE</span>
+      </div>
+      <div id="tv-error-overlay">
+        <div id="tv-err-msg">YouTube embed blocked.</div>
+        <div style="display:flex;gap:14px;">
+          <button id="tv-skip-btn" style="padding:12px 24px;font-size:22px;font-weight:800;border-radius:999px;border:none;background:#ff2a85;color:#fff;cursor:pointer;">NEXT SONG</button>
+          <a href="https://www.youtube.com/playlist?list=PLGsjzrP7jwAI" target="_blank" rel="noopener noreferrer" style="padding:12px 24px;font-size:22px;font-weight:800;border-radius:999px;background:#00f0ff;color:#05050a;text-decoration:none;">OPEN YT</a>
+        </div>
+      </div>
+      <div id="yt-player"></div>
+    `;
+
+    // =========================================================================
+    // 2. YOUTUBE PLAYLIST (PLGsjzrP7jwAI)
+    // =========================================================================
+    const PLAYLIST_ID = 'PLGsjzrP7jwAI';
+    let ytPlayer = null, ytReady = false, isPlaying = false, isMuted = false, skipTimer = null;
+
+    const ytTag = document.createElement('script');
+    ytTag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(ytTag);
+
+    function showTVErr(msg, autoSkip) {
+      tvRoot.querySelector('#tv-err-msg').textContent = msg;
+      tvRoot.querySelector('#tv-error-overlay').style.display = 'flex';
+      if (autoSkip && ytReady && ytPlayer) {
+        clearTimeout(skipTimer);
+        skipTimer = setTimeout(() => { try { ytPlayer.nextVideo(); } catch (_) {} }, 1600);
+      }
+    }
+    function hideTVErr() {
+      tvRoot.querySelector('#tv-error-overlay').style.display = 'none';
+      clearTimeout(skipTimer);
+    }
+    tvRoot.querySelector('#tv-skip-btn').addEventListener('click', () => {
+      hideTVErr();
+      if (ytReady && ytPlayer) ytPlayer.nextVideo();
+    });
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytPlayer = new YT.Player(tvRoot.querySelector('#yt-player'), {
+        height: '100%', width: '100%',
+        playerVars: {
+          listType: 'playlist', list: PLAYLIST_ID,
+          autoplay: 0, controls: 1, playsinline: 1, rel: 0, modestbranding: 1
+        },
+        events: {
+          onReady: (e) => {
+            ytReady = true;
+            e.target.setVolume(90);
+            if (location.protocol === 'file:' || location.protocol === 'content:') {
+              showTVErr('Local file/content mode: Live Server ya GitHub Pages par host karein.', false);
+            }
+          },
+          onStateChange: (e) => {
+            const btn = document.getElementById('play-pause-btn');
+            if (e.data === YT.PlayerState.PLAYING) { isPlaying = true; btn.textContent = 'PAUSE'; hideTVErr(); }
+            else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) { isPlaying = false; btn.textContent = 'PLAY'; }
+          },
+          onError: (e) => {
+            const c = e.data;
+            showTVErr('YT error (' + c + '). Skipping...', c === 101 || c === 150 || c === 153);
+          }
+        }
+      });
+    };
+
+    // Controls + HIDE UI button
+    const loadingScreen = document.getElementById('loading-screen');
+    const playPauseBtn = document.getElementById('play-pause-btn');
+    const tvToggleBtn = document.getElementById('tv-toggle-btn');
+    const controlsPanel = document.getElementById('controls');
+    const uiToggleBtn = document.getElementById('ui-toggle-btn');
+
+    let uiHidden = false;
+    uiToggleBtn.addEventListener('click', () => {
+      uiHidden = !uiHidden;
+      controlsPanel.classList.toggle('hidden-ui', uiHidden);
+      uiToggleBtn.textContent = uiHidden ? 'SHOW UI' : 'HIDE UI';
+    });
+
+    let danceMode = 'auto';
+    let activeStyle = 'bhangra';
+    let currentBPM = 132;
+    let tvVisible = true;
+    const styleOrder = ['bhangra', 'jump', 'hiphop', 'slow'];
+
+    document.getElementById('start-party-btn').addEventListener('click', () => {
+      loadingScreen.classList.add('hidden');
+      if (ytReady && ytPlayer) {
+        ytPlayer.unMute();
+        ytPlayer.playVideo();
+        isPlaying = true;
+        playPauseBtn.textContent = 'PAUSE';
+      }
+    });
+    playPauseBtn.addEventListener('click', () => {
+      if (!ytReady || !ytPlayer) return;
+      isPlaying ? ytPlayer.pauseVideo() : ytPlayer.playVideo();
+    });
+    document.getElementById('prev-btn').addEventListener('click', () => ytReady && ytPlayer && ytPlayer.previousVideo());
+    document.getElementById('next-btn').addEventListener('click', () => ytReady && ytPlayer && ytPlayer.nextVideo());
+    document.getElementById('mute-btn').addEventListener('click', (e) => {
+      if (!ytReady || !ytPlayer) return;
+      isMuted = !isMuted;
+      isMuted ? ytPlayer.mute() : ytPlayer.unMute();
+      e.target.textContent = isMuted ? 'MUTE' : 'VOL';
+    });
+    tvToggleBtn.addEventListener('click', () => {
+      tvVisible = !tvVisible;
+      tvObject.visible = tvVisible;
+      tvToggleBtn.textContent = tvVisible ? 'TV ON' : 'TV OFF';
+    });
+
+    document.querySelectorAll('.btn-style').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.btn-style').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const st = btn.dataset.style;
+        if (st === 'auto') {
+          danceMode = 'auto';
+        } else {
+          danceMode = 'manual';
+          activeStyle = st;
+          currentBPM = Number(btn.dataset.bpm);
+        }
+      });
+    });
+
+    let taps = [];
+    document.getElementById('tap-beat-btn').addEventListener('click', () => {
+      const now = performance.now();
+      if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+      taps.push(now);
+      if (taps.length > 6) taps.shift();
+      if (taps.length >= 2) {
+        let sum = 0;
+        for (let i = 1; i < taps.length; i++) sum += taps[i] - taps[i - 1];
+        currentBPM = Math.max(60, Math.min(180, 60000 / (sum / (taps.length - 1))));
+      }
+      beatPulse = 1.0;
+    });
+
+    // =========================================================================
+    // 3. THREE.JS TRANSPARENT WEBGL (ON TOP) + CSS3D TV (FARTHER BACK)
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const cssContainer = document.getElementById('css3d-container');
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x060412, 0.0095);
+    const cssScene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 240);
+    let camYaw = 0, camPitch = 0.14, camDist = 9.4;
+
+    document.getElementById('reset-cam-btn').addEventListener('click', () => {
+      camYaw = 0; camPitch = 0.14; camDist = 9.4;
+    });
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setClearColor(0x000000, 0);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.32;
+    container.appendChild(renderer.domElement);
+
+    const cssRenderer = new THREE.CSS3DRenderer();
+    cssRenderer.setSize(window.innerWidth, window.innerHeight);
+    cssContainer.appendChild(cssRenderer.domElement);
+
+    // MOVED TV FARTHER BACK (z = -9.6) for better depth & stage breathing room
+    const TV_Z = -9.6;
+    const tvObject = new THREE.CSS3DObject(tvRoot);
+    tvObject.position.set(0, 4.9, TV_Z);
+    tvObject.scale.set(0.0112, 0.0112, 0.0112);
+    cssScene.add(tvObject);
+
+    // Manual 360° drag & wheel zoom
+    let dragging = false, lx = 0, ly = 0;
+    renderer.domElement.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      camYaw -= (e.clientX - lx) * 0.0068;
+      camPitch = Math.max(-0.04, Math.min(0.82, camPitch + (e.clientY - ly) * 0.0052));
+      lx = e.clientX; ly = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('wheel', (e) => {
+      camDist = Math.max(4.4, Math.min(30, camDist + e.deltaY * 0.008));
+    }, { passive: true });
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0x2d2252, 1.18));
+    scene.add(new THREE.HemisphereLight(0x00f0ff, 0xff2a85, 0.58));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.55);
+    keyLight.position.set(4, 12, 8);
+    keyLight.castShadow = true;
+    scene.add(keyLight);
+
+    const spotColors = [0xff2a85, 0x00f0ff, 0x9d4edd, 0xffd166];
+    const spots = [];
+    for (let i = 0; i < 4; i++) {
+      const sp = new THREE.SpotLight(spotColors[i], 3.8, 44, Math.PI / 5, 0.5, 1.1);
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      sp.position.set(Math.cos(a) * 7.5, 8.2, Math.sin(a) * 7.5);
+      scene.add(sp);
+      spots.push(sp);
+    }
+
+    // Floor Texture (Huge Stadium)
+    function makeFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#070712';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = 'rgba(0,240,255,0.2)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 512; i += 64) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(22, 22);
+      return tex;
+    }
+
+    const arenaFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(70, 72),
+      new THREE.MeshStandardMaterial({ map: makeFloorTexture(), roughness: 0.18, metalness: 0.82 })
+    );
+    arenaFloor.rotation.x = -Math.PI / 2;
+    arenaFloor.receiveShadow = true;
+    scene.add(arenaFloor);
+
+    // Stage Base & Deck
+    const stageBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.4, 4.7, 0.24, 56),
+      new THREE.MeshStandardMaterial({ color: 0x161428, roughness: 0.3, metalness: 0.85 })
+    );
+    stageBase.position.y = 0.12;
+    scene.add(stageBase);
+
+    const stageDeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.05, 4.15, 0.18, 56),
+      new THREE.MeshStandardMaterial({ color: 0x0d0c18, roughness: 0.15, metalness: 0.9 })
+    );
+    stageDeck.position.y = 0.31;
+    scene.add(stageDeck);
+
+    // Neon Stage Rings
+    const neonRings = [];
+    [4.2, 4.9, 9.8, 16.5, 24.5, 35.0].forEach((r, idx) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.06, 10, 72),
+        new THREE.MeshBasicMaterial({ color: spotColors[idx % 4] })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = idx === 0 ? 0.41 : 0.03;
+      scene.add(ring);
+      neonRings.push(ring);
+    });
+
+    // GLOWING NEON LED BULBS
+    const bulbs = [];
+    const bulbGeo = new THREE.SphereGeometry(0.088, 10, 10);
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const bMat = new THREE.MeshBasicMaterial({ color: spotColors[i % 4] });
+      const b = new THREE.Mesh(bulbGeo, bMat);
+      b.position.set(Math.cos(a) * 4.22, 0.46, Math.sin(a) * 4.22);
+      scene.add(b);
+      bulbs.push({ mesh: b, mat: bMat, idx: i });
+    }
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const bMat = new THREE.MeshBasicMaterial({ color: spotColors[(i + 1) % 4] });
+      const b = new THREE.Mesh(bulbGeo, bMat);
+      b.position.set(Math.cos(a) * 8.4, 7.45, Math.sin(a) * 8.4);
+      scene.add(b);
+      bulbs.push({ mesh: b, mat: bMat, idx: i + 36 });
+    }
+
+    // TV Frame Borders matched to farther TV position (z = -9.6)
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x262638, metalness: 0.88, roughness: 0.25 });
+    const tvTopBar = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.28, 0.28), pillarMat);
+    tvTopBar.position.set(0, 8.05, TV_Z); scene.add(tvTopBar);
+    const tvBotBar = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.28, 0.28), pillarMat);
+    tvBotBar.position.set(0, 1.75, TV_Z); scene.add(tvBotBar);
+    [-5.56, 5.56].forEach((tx) => {
+      const sideBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 6.58, 0.28), pillarMat);
+      sideBar.position.set(tx, 4.9, TV_Z); scene.add(sideBar);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 1.85, 12), pillarMat);
+      leg.position.set(tx, 0.92, TV_Z); scene.add(leg);
+    });
+    for (let i = 0; i <= 16; i++) {
+      const bx = -5.4 + (i / 16) * 10.8;
+      [8.05, 1.75].forEach((by) => {
+        const m = new THREE.MeshBasicMaterial({ color: spotColors[i % 4] });
+        const b = new THREE.Mesh(bulbGeo, m);
+        b.position.set(bx, by, TV_Z + 0.16);
+        scene.add(b);
+        bulbs.push({ mesh: b, mat: m, idx: i + 64 });
+      });
+    }
+
+    // BRIGHT "★ HANK ★" SIGNBOARD DIRECTLY ABOVE FARTHER TV
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 1024; signCanvas.height = 256;
+    const signCtx = signCanvas.getContext('2d');
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    function drawHankSign(pulse, time) {
+      signCtx.fillStyle = '#09031c';
+      signCtx.fillRect(0, 0, 1024, 256);
+
+      signCtx.lineWidth = 14;
+      signCtx.strokeStyle = pulse > 0.4 ? '#00f0ff' : '#ffd166';
+      signCtx.shadowColor = signCtx.strokeStyle;
+      signCtx.shadowBlur = 28;
+      signCtx.strokeRect(16, 16, 992, 224);
+
+      for (let i = 0; i < 18; i++) {
+        const x = 44 + i * 55;
+        const on = Math.floor(time * 8 + i) % 2 === 0;
+        signCtx.fillStyle = on ? '#ffffff' : '#ff2a85';
+        signCtx.beginPath(); signCtx.arc(x, 34, 7, 0, Math.PI * 2); signCtx.fill();
+        signCtx.beginPath(); signCtx.arc(x, 222, 7, 0, Math.PI * 2); signCtx.fill();
+      }
+
+      signCtx.font = '900 148px "Segoe UI", Arial, sans-serif';
+      signCtx.textAlign = 'center';
+      signCtx.textBaseline = 'middle';
+      const grad = signCtx.createLinearGradient(200, 0, 824, 0);
+      grad.addColorStop(0, '#ff2a85');
+      grad.addColorStop(0.5, '#ffe066');
+      grad.addColorStop(1, '#00f0ff');
+      signCtx.fillStyle = grad;
+      signCtx.shadowColor = pulse > 0.45 ? '#00f0ff' : '#ff2a85';
+      signCtx.shadowBlur = 38 + pulse * 30;
+      signCtx.fillText('★ HANK ★', 512, 114);
+
+      signCtx.shadowBlur = 14;
+      signCtx.font = '900 32px "Segoe UI", Arial, sans-serif';
+      signCtx.fillStyle = '#ffffff';
+      signCtx.fillText('OFFICIAL DJ STAGE', 512, 198);
+      signTex.needsUpdate = true;
+    }
+    const hankSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, 1.8),
+      new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
+    );
+    hankSign.position.set(0, 9.15, TV_Z + 0.1);
+    scene.add(hankSign);
+
+    // Speaker Cabinets flanking the farther TV
+    const speakerMat = new THREE.MeshStandardMaterial({ color: 0x14141f, roughness: 0.45, metalness: 0.65 });
+    const coneMat = new THREE.MeshStandardMaterial({ color: 0x282838, roughness: 0.6, metalness: 0.4 });
+    [-6.65, 6.65].forEach((sx) => {
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.2, 1.1), speakerMat);
+      cab.position.set(sx, 1.6, TV_Z + 0.4);
+      scene.add(cab);
+      [0.95, 2.25].forEach((cy) => {
+        const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.22, 0.14, 18), coneMat);
+        cone.rotation.x = Math.PI / 2;
+        cone.position.set(sx, cy, TV_Z + 0.96);
+        scene.add(cone);
+      });
+    });
+
+    // Overhead Truss & Disco Ball
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 7.6, 12), pillarMat);
+      pil.position.set(Math.cos(a) * 8.4, 3.8, Math.sin(a) * 8.4);
+      scene.add(pil);
+    }
+    const truss = new THREE.Mesh(new THREE.TorusGeometry(8.4, 0.16, 10, 64), pillarMat);
+    truss.rotation.x = Math.PI / 2;
+    truss.position.y = 7.6;
+    scene.add(truss);
+
+    const discoBall = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.68, 2),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1.0, roughness: 0.06, flatShading: true })
+    );
+    discoBall.position.set(0, 6.75, 1.2);
+    scene.add(discoBall);
+
+    // 360° Lasers
+    const lasers = [];
+    for (let i = 0; i < 12; i++) {
+      const lGeo = new THREE.CylinderGeometry(0.015, 0.055, 22, 6, 1, true);
+      lGeo.translate(0, -11, 0);
+      const lMat = new THREE.MeshBasicMaterial({
+        color: spotColors[i % 4], transparent: true, opacity: 0.28,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const laser = new THREE.Mesh(lGeo, lMat);
+      const a = (i / 12) * Math.PI * 2;
+      laser.position.set(Math.cos(a) * 8.4, 7.5, Math.sin(a) * 8.4);
+      scene.add(laser);
+      lasers.push(laser);
+    }
+
+    // Smoke Particles
+    const pCount = 460;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const r = 2 + Math.random() * 34;
+      const a = Math.random() * Math.PI * 2;
+      pPos[i * 3] = Math.cos(a) * r;
+      pPos[i * 3 + 1] = 0.5 + Math.random() * 10;
+      pPos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({
+      color: 0xffffff, size: 0.1, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending
+    }));
+    scene.add(particles);
+
+    // =========================================================================
+    // MASSIVE STADIUM CROWD — 900+ PEOPLE (INSTANCEDMESH)
+    // =========================================================================
+    const totalCrowd = 900;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+
+    const bodyGeo = new THREE.CylinderGeometry(0.17, 0.22, 0.92, 6);
+    const headGeo = new THREE.SphereGeometry(0.15, 6, 6);
+    const armGeo = new THREE.CylinderGeometry(0.045, 0.04, 0.48, 5);
+    const glowGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.28, 5);
+
+    const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.78 });
+    const headMat = new THREE.MeshStandardMaterial({ roughness: 0.65 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    const instBodies = new THREE.InstancedMesh(bodyGeo, bodyMat, totalCrowd);
+    const instHeads = new THREE.InstancedMesh(headGeo, headMat, totalCrowd);
+    const instArmsL = new THREE.InstancedMesh(armGeo, bodyMat, totalCrowd);
+    const instArmsR = new THREE.InstancedMesh(armGeo, bodyMat, totalCrowd);
+    const glowCount = Math.floor(totalCrowd / 3);
+    const instGlows = new THREE.InstancedMesh(glowGeo, glowMat, glowCount);
+
+    const outfitColors = [0x1c2238, 0x3b1838, 0x133344, 0x45182b, 0x28263b, 0x1f3a2e, 0x4a3520, 0x2d1b4e];
+    const skinTones = [0xe0ac82, 0xc6865c, 0xf1c29b, 0x8d5524];
+
+    const crowdData = [];
+    let gIdx = 0;
+    for (let i = 0; i < totalCrowd; i++) {
+      const ring = Math.floor(i / 64);
+      const inRing = i % 64;
+      const radius = 5.6 + ring * 1.8 + (Math.random() - 0.5) * 1.1;
+      const angle = (inRing / 64) * Math.PI * 2 + ring * 0.21 + (Math.random() - 0.5) * 0.08;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      const yaw = Math.atan2(-x, -z);
+      const scale = 0.88 + Math.random() * 0.24;
+      const phase = Math.random() * Math.PI * 2;
+      const hasGlow = (i % 3 === 0) && (gIdx < glowCount);
+
+      crowdData.push({ x, z, yaw, scale, phase, glowIdx: hasGlow ? gIdx++ : -1 });
+
+      color.setHex(outfitColors[i % outfitColors.length]);
+      instBodies.setColorAt(i, color);
+      instArmsL.setColorAt(i, color);
+      instArmsR.setColorAt(i, color);
+      color.setHex(skinTones[i % skinTones.length]);
+      instHeads.setColorAt(i, color);
+      if (hasGlow) {
+        color.setHex(spotColors[i % 4]);
+        instGlows.setColorAt(crowdData[i].glowIdx, color);
+      }
+    }
+    scene.add(instBodies, instHeads, instArmsL, instArmsR, instGlows);
+
+    // =========================================================================
+    // 4. DJ BOOTH & NEON DJ CONTROLLER (IN FRONT OF THE CENTER DJ!)
+    // =========================================================================
+    const djBooth = new THREE.Group();
+    djBooth.position.set(0, 0.4, 2.1);
+    scene.add(djBooth);
+
+    const boothBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 0.92, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0x0f0f1a, roughness: 0.25, metalness: 0.82 })
+    );
+    boothBody.position.y = 0.46;
+    djBooth.add(boothBody);
+
+    // Glowing front panel strips on DJ Booth
+    const stripGeo = new THREE.BoxGeometry(1.9, 0.06, 0.03);
+    const stripTop = new THREE.Mesh(stripGeo, new THREE.MeshBasicMaterial({ color: 0x00f0ff }));
+    stripTop.position.set(0, 0.82, 0.37);
+    const stripBot = new THREE.Mesh(stripGeo, new THREE.MeshBasicMaterial({ color: 0xff2a85 }));
+    stripBot.position.set(0, 0.14, 0.37);
+    djBooth.add(stripTop, stripBot);
+
+    // Neon Controller Deck on top of booth
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.07, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0x1b1b2c, roughness: 0.2, metalness: 0.9 })
+    );
+    deck.position.set(0, 0.955, 0);
+    djBooth.add(deck);
+
+    // Two Spinning Jog Wheels (Turntables)
+    const jogWheels = [];
+    [-0.48, 0.48].forEach((wx, idx) => {
+      const wheel = new THREE.Group();
+      wheel.position.set(wx, 1.0, 0);
+      const platter = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.19, 0.04, 24),
+        new THREE.MeshStandardMaterial({ color: 0x101018, metalness: 0.95, roughness: 0.12 })
+      );
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.18, 0.015, 8, 28),
+        new THREE.MeshBasicMaterial({ color: idx === 0 ? 0x00f0ff : 0xff2a85 })
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.018;
+      const dot = new THREE.Mesh(
+        new THREE.BoxGeometry(0.03, 0.02, 0.12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      dot.position.set(0, 0.025, 0.09);
+      wheel.add(platter, rim, dot);
+      djBooth.add(wheel);
+      jogWheels.push(wheel);
+    });
+
+    // Center Mixer Pads (glowing beat buttons)
+    const mixerPads = [];
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 4; c++) {
+        const pm = new THREE.MeshBasicMaterial({ color: spotColors[(r + c) % 4] });
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.02, 0.055), pm);
+        pad.position.set(-0.12 + c * 0.08, 0.995, -0.08 + r * 0.12);
+        djBooth.add(pad);
+        mixerPads.push(pm);
+      }
+    }
+
+    // Laptop facing the DJ
+    const laptop = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.24, 0.025),
+      new THREE.MeshStandardMaterial({ color: 0x1e1e2e, metalness: 0.85, roughness: 0.2 })
+    );
+    laptop.position.set(0, 1.12, -0.2);
+    laptop.rotation.x = 0.28;
+    djBooth.add(laptop);
+
+    // =========================================================================
+    // 5. CENTER 3D BOY DJ (STANDING BEHIND CONTROLLER, HEADPHONES ON)
+    // =========================================================================
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xdca47c, roughness: 0.48 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x101016, roughness: 0.36, metalness: 0.22 });
+    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x151520, roughness: 0.38, metalness: 0.35 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x00f0ff, roughness: 0.25, metalness: 0.7 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf6f6ff, roughness: 0.62 });
+    const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1f5399, roughness: 0.68 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.14 });
+
+    const dancer = new THREE.Group();
+    dancer.position.set(0, 0.4, 1.25);
+    scene.add(dancer);
+
+    const hips = new THREE.Group(); hips.position.y = 0.98; dancer.add(hips);
+    hips.add(new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.2, 0.23), jeansMat));
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.055, 0.25), jacketMat); belt.position.y = 0.09; hips.add(belt);
+
+    const torso = new THREE.Group(); torso.position.y = 0.12; hips.add(torso);
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.53, 0.25), jacketMat); chest.position.y = 0.26; torso.add(chest);
+    const innerShirt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.47, 0.26), shirtMat); innerShirt.position.y = 0.24; torso.add(innerShirt);
+    const sL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.48, 0.265), trimMat); sL.position.set(-0.14, 0.25, 0); torso.add(sL);
+    const sR = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.48, 0.265), trimMat); sR.position.set(0.14, 0.25, 0); torso.add(sR);
+
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.12, 12), skinMat); neck.position.y = 0.56; torso.add(neck);
+    const head = new THREE.Group(); head.position.y = 0.72; torso.add(head);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.168, 20, 20), skinMat); skull.scale.set(0.92, 1.08, 0.98); head.add(skull);
+    [-0.056, 0.056].forEach((ex) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 8), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+      eye.position.set(ex, 0.02, 0.148); head.add(eye);
+    });
+    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.178, 18, 18), hairMat); hairTop.scale.set(0.99, 0.8, 1.07); hairTop.position.set(0, 0.08, -0.015); head.add(hairTop);
+    const hairQuiff = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.11, 0.19), hairMat); hairQuiff.position.set(0, 0.15, 0.08); hairQuiff.rotation.x = -0.35; head.add(hairQuiff);
+
+    // DJ Headphones
+    const hpBand = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.02, 8, 24, Math.PI), new THREE.MeshBasicMaterial({ color: 0x00f0ff }));
+    hpBand.position.y = 0.04;
+    head.add(hpBand);
+    [-0.175, 0.175].forEach((hx) => {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.045, 14), new THREE.MeshBasicMaterial({ color: 0xff2a85 }));
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(hx, 0.02, 0);
+      head.add(cup);
+    });
+
+    function makeArm(side, parent, mat) {
+      const s = new THREE.Group(); s.position.set(side * 0.28, 0.46, 0); parent.add(s);
+      const u = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.3, 12), mat); u.position.y = -0.15; s.add(u);
+      const e = new THREE.Group(); e.position.y = -0.3; s.add(e);
+      const f = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.046, 0.28, 12), mat); f.position.y = -0.14; e.add(f);
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), skinMat); h.position.y = -0.29; e.add(h);
+      return { s, e };
+    }
+    const leftArm = makeArm(-1, torso, jacketMat), rightArm = makeArm(1, torso, jacketMat);
+
+    function makeLeg(side, parent, mat) {
+      const h = new THREE.Group(); h.position.set(side * 0.115, -0.06, 0); parent.add(h);
+      const th = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.076, 0.44, 12), mat); th.position.y = -0.22; h.add(th);
+      const k = new THREE.Group(); k.position.y = -0.44; h.add(k);
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.062, 0.42, 12), mat); sh.position.y = -0.21; k.add(sh);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.085, 0.26), shoeMat); shoe.position.set(0, -0.43, 0.05); k.add(shoe);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.03, 0.275), trimMat); sole.position.set(0, -0.46, 0.05); k.add(sole);
+      return { h, k };
+    }
+    const leftLeg = makeLeg(-1, hips, jeansMat), rightLeg = makeLeg(1, hips, jeansMat);
+
+    // =========================================================================
+    // 6. TWO VIBING GIRL DANCERS (LEFT & RIGHT OF DJ!)
+    // =========================================================================
+    function createGirlDancer(xPos, zPos, dressColor, hairColor, trimColor) {
+      const g = new THREE.Group();
+      g.position.set(xPos, 0.4, zPos);
+      scene.add(g);
+
+      const dMat = new THREE.MeshStandardMaterial({ color: dressColor, roughness: 0.35, metalness: 0.35 });
+      const hMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.4, metalness: 0.2 });
+      const tMat = new THREE.MeshBasicMaterial({ color: trimColor });
+
+      const gHips = new THREE.Group(); gHips.position.y = 0.94; g.add(gHips);
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.29, 0.34, 16), dMat);
+      skirt.position.y = -0.02;
+      gHips.add(skirt);
+
+      const gTorso = new THREE.Group(); gTorso.position.y = 0.14; gHips.add(gTorso);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.21), dMat);
+      top.position.y = 0.22;
+      gTorso.add(top);
+      const beltG = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 0.22), tMat);
+      beltG.position.y = 0.02;
+      gTorso.add(beltG);
+
+      const gNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.1, 10), skinMat);
+      gNeck.position.y = 0.48;
+      gTorso.add(gNeck);
+
+      const gHead = new THREE.Group(); gHead.position.y = 0.62; gTorso.add(gHead);
+      const gSkull = new THREE.Mesh(new THREE.SphereGeometry(0.148, 18, 18), skinMat);
+      gSkull.scale.set(0.92, 1.06, 0.96);
+      gHead.add(gSkull);
+      [-0.048, 0.048].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+        eye.position.set(ex, 0.02, 0.13); gHead.add(eye);
+      });
+      // Stylish long flowing hair
+      const gHairTop = new THREE.Mesh(new THREE.SphereGeometry(0.162, 16, 16), hMat);
+      gHairTop.scale.set(1.02, 0.95, 1.05);
+      gHairTop.position.set(0, 0.05, -0.02);
+      gHead.add(gHairTop);
+      const ponytail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.44, 10), hMat);
+      ponytail.position.set(0, -0.1, -0.13);
+      ponytail.rotation.x = 0.22;
+      gHead.add(ponytail);
+
+      const gArmL = makeArm(-1, gTorso, skinMat);
+      const gArmR = makeArm(1, gTorso, skinMat);
+      gArmL.s.position.x = -0.22; gArmR.s.position.x = 0.22;
+      const gLegL = makeLeg(-1, gHips, skinMat);
+      const gLegR = makeLeg(1, gHips, skinMat);
+      gLegL.h.position.x = -0.09; gLegR.h.position.x = 0.09;
+
+      return { group: g, hips: gHips, torso: gTorso, head: gHead, armL: gArmL, armR: gArmR, legL: gLegL, legR: gLegR, baseX: xPos };
+    }
+
+    const girlLeft = createGirlDancer(-2.15, 1.45, 0xff2a85, 0x18101c, 0x00f0ff);
+    const girlRight = createGirlDancer(2.15, 1.45, 0x00c8ff, 0x2a1810, 0xffd166);
+
+    // =========================================================================
+    // 7. ANIMATION LOOP (DJ ON CONTROLLER + 2 VIBING GIRLS + 900 CROWD)
+    // =========================================================================
+    let beatPhase = 0, lastBeat = -1, beatCount = 0, beatPulse = 0, shake = 0, lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const t = now * 0.001;
+
+      beatPhase += dt * (currentBPM / 60);
+      const bi = Math.floor(beatPhase);
+      if (bi !== lastBeat) {
+        lastBeat = bi;
+        beatCount++;
+        beatPulse = 1.0;
+        shake = 0.065;
+
+        if (danceMode === 'auto' && beatCount % 16 === 0) {
+          const nextIdx = (styleOrder.indexOf(activeStyle) + 1) % styleOrder.length;
+          activeStyle = styleOrder[nextIdx];
+        }
+      }
+      const p = beatPhase * Math.PI * 2;
+      beatPulse = Math.max(0, beatPulse - dt * 3.6);
+      shake = Math.max(0, shake - dt * 0.7);
+
+      // Spin DJ turntables & flash mixer pads
+      jogWheels[0].rotation.y += dt * (3.2 + beatPulse * 2.5);
+      jogWheels[1].rotation.y -= dt * (2.6 + beatPulse * 2.2);
+      mixerPads.forEach((m, i) => {
+        m.color.setHex(((i + bi) % 4 === 0) ? 0xffffff : spotColors[(i + bi) % 4]);
+      });
+
+      // DJ Animation (One hand on controller / mixing, one hand pumping the crowd!)
+      const djBounce = Math.abs(Math.sin(p));
+      dancer.rotation.y = Math.sin(p * 0.25) * 0.22;
+      hips.position.y = 0.96 + djBounce * 0.14;
+      torso.rotation.x = 0.14 + djBounce * 0.08;
+      torso.rotation.z = Math.sin(p * 0.5) * 0.1;
+      head.rotation.x = Math.sin(p * 2) * 0.14;
+      head.rotation.y = Math.sin(p * 0.5) * 0.25;
+      // Left hand scratching jog wheel
+      leftArm.s.rotation.set(-0.95 + Math.sin(p * 2) * 0.18, 0.2, -0.35);
+      leftArm.e.rotation.set(-0.75 + Math.cos(p * 2) * 0.2, 0, 0);
+      // Right hand raised hyping crowd on beat
+      rightArm.s.rotation.set(-2.35 + Math.sin(p) * 0.45, 0, 0.55);
+      rightArm.e.rotation.set(-0.5 + Math.sin(p) * 0.3, 0, 0);
+      leftLeg.h.rotation.x = -djBounce * 0.16;
+      leftLeg.k.rotation.x = djBounce * 0.24;
+      rightLeg.h.rotation.x = -djBounce * 0.16;
+      rightLeg.k.rotation.x = djBounce * 0.24;
+
+      // Animate 2 Vibing Girls with energetic dance moves
+      [girlLeft, girlRight].forEach((gr, gIdx) => {
+        const ph = p + gIdx * Math.PI * 0.5;
+        const sw = Math.sin(ph);
+        const bn = Math.abs(Math.sin(ph));
+
+        gr.group.rotation.y = (gIdx === 0 ? 0.35 : -0.35) + Math.sin(ph * 0.25) * 0.45;
+        gr.hips.position.y = 0.92 + bn * 0.18;
+        gr.hips.position.x = sw * 0.14;
+        gr.hips.rotation.z = sw * 0.2;
+        gr.torso.rotation.z = -sw * 0.18;
+        gr.torso.rotation.x = 0.1 + bn * 0.1;
+        gr.head.rotation.y = Math.sin(ph * 0.5) * 0.32;
+        gr.head.rotation.x = bn * 0.15;
+
+        if (activeStyle === 'bhangra' || activeStyle === 'jump') {
+          gr.armL.s.rotation.set(-2.2 + Math.sin(ph * 2) * 0.45, 0, -0.55 - Math.cos(ph) * 0.3);
+          gr.armL.e.rotation.set(-0.6, 0, 0);
+          gr.armR.s.rotation.set(-2.2 - Math.sin(ph * 2) * 0.45, 0, 0.55 + Math.cos(ph) * 0.3);
+          gr.armR.e.rotation.set(-0.6, 0, 0);
+        } else {
+          gr.armL.s.rotation.set(-1.1 + sw * 0.7, 0.3, -0.5);
+          gr.armL.e.rotation.set(-0.9 + Math.cos(ph) * 0.4, 0, 0);
+          gr.armR.s.rotation.set(-1.1 - sw * 0.7, -0.3, 0.5);
+          gr.armR.e.rotation.set(-0.9 - Math.cos(ph) * 0.4, 0, 0);
+        }
+        gr.legL.h.rotation.x = -Math.max(0, sw) * 0.42;
+        gr.legL.k.rotation.x = Math.max(0, sw) * 0.62;
+        gr.legR.h.rotation.x = -Math.max(0, -sw) * 0.42;
+        gr.legR.k.rotation.x = Math.max(0, -sw) * 0.62;
+      });
+
+      // Animate 900 instanced crowd members
+      for (let i = 0; i < totalCrowd; i++) {
+        const c = crowdData[i];
+        const b = Math.abs(Math.sin(p * 0.5 + c.phase));
+        const yOff = b * (0.07 + beatPulse * 0.16);
+        const s = c.scale;
+
+        dummy.position.set(c.x, yOff + 0.48 * s, c.z);
+        dummy.rotation.set(0, c.yaw, 0);
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        instBodies.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(c.x, yOff + 1.12 * s, c.z);
+        dummy.updateMatrix();
+        instHeads.setMatrixAt(i, dummy.matrix);
+
+        const armSwing = 0.38 + Math.sin(p + c.phase) * 0.35;
+        dummy.position.set(c.x + Math.cos(c.yaw) * (-0.25 * s), yOff + 1.02 * s, c.z - Math.sin(c.yaw) * (-0.25 * s));
+        dummy.rotation.set(0, c.yaw, armSwing);
+        dummy.updateMatrix();
+        instArmsL.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(c.x + Math.cos(c.yaw) * (0.25 * s), yOff + 1.02 * s, c.z - Math.sin(c.yaw) * (0.25 * s));
+        dummy.rotation.set(0, c.yaw, -armSwing);
+        dummy.updateMatrix();
+        instArmsR.setMatrixAt(i, dummy.matrix);
+
+        if (c.glowIdx >= 0) {
+          dummy.position.set(c.x + Math.cos(c.yaw) * (0.33 * s), yOff + 1.38 * s, c.z - Math.sin(c.yaw) * (0.33 * s));
+          dummy.rotation.set(0, c.yaw, -armSwing);
+          dummy.updateMatrix();
+          instGlows.setMatrixAt(c.glowIdx, dummy.matrix);
+        }
+      }
+      instBodies.instanceMatrix.needsUpdate = true;
+      instHeads.instanceMatrix.needsUpdate = true;
+      instArmsL.instanceMatrix.needsUpdate = true;
+      instArmsR.instanceMatrix.needsUpdate = true;
+      instGlows.instanceMatrix.needsUpdate = true;
+
+      // Chasing neon LED bulbs
+      bulbs.forEach((b) => {
+        const chase = ((b.idx + bi) % 4 === 0);
+        b.mesh.scale.setScalar(chase ? (1.22 + beatPulse * 0.55) : 0.85);
+        b.mat.color.setHex(chase ? 0xffffff : spotColors[(b.idx + Math.floor(t * 2)) % 4]);
+      });
+
+      discoBall.rotation.y += dt * 1.4;
+      spots.forEach((sp, i) => {
+        sp.intensity = 2.8 + beatPulse * 3.8;
+        const a = (i / 4) * Math.PI * 2 + t * 0.42;
+        sp.position.set(Math.cos(a) * 7.5, 8.2, Math.sin(a) * 7.5);
+      });
+      neonRings.forEach((r, i) => r.scale.setScalar(1 + beatPulse * (i === 0 ? 0.025 : 0.008)));
+      lasers.forEach((l, i) => {
+        l.rotation.z = Math.sin(t * 2.0 + i) * 0.65;
+        l.rotation.x = Math.cos(t * 1.5 + i) * 0.35;
+        l.material.opacity = 0.16 + beatPulse * 0.42;
+      });
+      particles.rotation.y = t * 0.05;
+      drawHankSign(beatPulse, t);
+
+      const sx = (Math.random() - 0.5) * shake;
+      const sy = (Math.random() - 0.5) * shake;
+      camera.position.set(
+        Math.sin(camYaw) * Math.cos(camPitch) * camDist + sx,
+        2.15 + Math.sin(camPitch) * camDist + sy,
+        Math.cos(camYaw) * Math.cos(camPitch) * camDist
+      );
+      camera.lookAt(0, 2.35, -1.6);
+
+      const camInFront = camera.position.z > TV_Z;
+      tvRoot.style.opacity = (tvVisible && camInFront) ? '1' : '0';
+      tvRoot.style.pointerEvents = (tvVisible && camInFront) ? 'auto' : 'none';
+
+      cssRenderer.render(cssScene, camera);
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      cssRenderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
